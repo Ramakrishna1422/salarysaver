@@ -27,6 +27,14 @@ interface BeforeInstallPromptEvent extends Event {
 
 const queryClient = new QueryClient();
 const INSTALL_PROMPT_KEY = "salary-saver-install-prompt-shown";
+const INSTALL_AVAILABLE_EVENT = "salary-saver-install-available";
+const INSTALL_REQUEST_EVENT = "salary-saver-install-request";
+
+declare global {
+  interface Window {
+    salarySaverInstallPrompt?: BeforeInstallPromptEvent;
+  }
+}
 
 const App = () => {
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
@@ -51,16 +59,31 @@ const App = () => {
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
-      setInstallPromptEvent(event as BeforeInstallPromptEvent);
+      const promptEvent = event as BeforeInstallPromptEvent;
+      window.salarySaverInstallPrompt = promptEvent;
+      setInstallPromptEvent(promptEvent);
       setShowInstallPrompt(true);
+      window.dispatchEvent(new Event(INSTALL_AVAILABLE_EVENT));
     };
 
     const handleAppInstalled = () => {
       localStorage.setItem(INSTALL_PROMPT_KEY, "true");
+      window.salarySaverInstallPrompt = undefined;
+      setInstallPromptEvent(null);
+      setShowInstallPrompt(false);
+    };
+
+    const handleInstallRequest = () => {
+      const promptEvent = window.salarySaverInstallPrompt;
+      if (!promptEvent) return;
+
+      setInstallPromptEvent(promptEvent);
+      setShowInstallPrompt(true);
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener(INSTALL_REQUEST_EVENT, handleInstallRequest);
 
     return () => {
       window.removeEventListener(
@@ -68,17 +91,21 @@ const App = () => {
         handleBeforeInstallPrompt,
       );
       window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener(INSTALL_REQUEST_EVENT, handleInstallRequest);
     };
   }, []);
 
   const handleInstall = async () => {
-    if (!installPromptEvent) {
+    const promptEvent = installPromptEvent ?? window.salarySaverInstallPrompt;
+    if (!promptEvent) {
       setShowInstallPrompt(false);
       return;
     }
 
-    await installPromptEvent.prompt();
+    await promptEvent.prompt();
     localStorage.setItem(INSTALL_PROMPT_KEY, "true");
+    window.salarySaverInstallPrompt = undefined;
+    setInstallPromptEvent(null);
     setShowInstallPrompt(false);
   };
 

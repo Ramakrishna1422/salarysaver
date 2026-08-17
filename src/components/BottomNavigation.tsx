@@ -19,7 +19,7 @@ const BottomNavigation = ({
   ];
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 bg-card/95 backdrop-blur-sm border-t border-border mobile-safe shadow-lg">
+    <div className="fixed bottom-0 left-0 right-0 bg-glass backdrop-blur-sm border-t border-border mobile-safe shadow-elevated">
       <div className="flex items-center gap-1 h-14 px-2 overflow-x-auto scrollbar-hide">
         {tabs.map((tab) => {
           const Icon = tab.icon;

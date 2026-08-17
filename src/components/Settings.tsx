@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import {
   getUserProfile,
   saveUserProfile,
   getTransactions,
-  saveTransaction,
+  saveTransactions,
   getAccounts,
   saveAccounts,
   getExpenseCategories,
@@ -17,6 +17,8 @@ import {
   saveIncomeCategories,
   getSavingsGoals,
   saveSavingsGoals,
+  getRecurringItems,
+  saveRecurringItems,
   type Transaction,
 } from "@/lib/storage";
 import {
@@ -29,10 +31,14 @@ import {
   Tag,
   DollarSign,
   ArrowUpRight,
+  Repeat,
+  IndianRupee,
+  Smartphone,
 } from "lucide-react";
 import CategoryBudgets from "@/components/CategoryBudgets";
 import CategoryManager from "@/components/CategoryManager";
 import AccountManager from "@/components/AccountManager";
+import RecurringManager from "@/components/RecurringManager";
 import { toast } from "@/hooks/use-toast";
 import {
   AlertDialog,
@@ -50,8 +56,31 @@ interface SettingsProps {
   onDataCleared: () => void;
 }
 
+const INSTALL_AVAILABLE_EVENT = "salary-saver-install-available";
+const INSTALL_REQUEST_EVENT = "salary-saver-install-request";
+
 const Settings = ({ onDataCleared }: SettingsProps) => {
   const [profile, setProfile] = useState(getUserProfile());
+  const [canInstallApp, setCanInstallApp] = useState(
+    Boolean(window.salarySaverInstallPrompt),
+  );
+
+  useEffect(() => {
+    const updateInstallAvailability = () => {
+      setCanInstallApp(Boolean(window.salarySaverInstallPrompt));
+    };
+
+    window.addEventListener(INSTALL_AVAILABLE_EVENT, updateInstallAvailability);
+    window.addEventListener("appinstalled", updateInstallAvailability);
+
+    return () => {
+      window.removeEventListener(
+        INSTALL_AVAILABLE_EVENT,
+        updateInstallAvailability,
+      );
+      window.removeEventListener("appinstalled", updateInstallAvailability);
+    };
+  }, []);
 
   const handleExportData = () => {
     const transactions = getTransactions();
@@ -59,11 +88,13 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
     const expenseCategories = getExpenseCategories();
     const incomeCategories = getIncomeCategories();
     const savingsGoals = getSavingsGoals();
+    const recurringItems = getRecurringItems();
     const data = {
       profile,
       transactions,
       accounts,
       savingsGoals,
+      recurringItems,
       expenseCategories,
       incomeCategories,
       exportedAt: new Date().toISOString(),
@@ -76,7 +107,7 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `expense-tracker-backup-${
+    link.download = `salarysaver-backup-${
       new Date().toISOString().split("T")[0]
     }.json`;
     document.body.appendChild(link);
@@ -135,12 +166,13 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
             saveSavingsGoals(data.savingsGoals);
           }
 
-          // Import transactions
-          data.transactions.forEach((transaction: Transaction) => {
-            // Remove the id to let saveTransaction generate a new one
-            const { id, ...transactionData } = transaction;
-            saveTransaction(transactionData);
-          });
+          // Import recurring items (if available)
+          if (data.recurringItems && Array.isArray(data.recurringItems)) {
+            saveRecurringItems(data.recurringItems);
+          }
+
+          // Import transactions without regenerating ids or createdAt timestamps
+          saveTransactions(data.transactions as Transaction[]);
 
           onDataCleared(); // Refresh the app
 
@@ -150,7 +182,7 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
               data.transactions.length
             } transactions, ${data.accounts?.length || 0} accounts, ${
               data.savingsGoals?.length || 0
-            } savings plans, ${data.expenseCategories?.length || 0} expense categories, ${
+            } savings plans, ${data.recurringItems?.length || 0} recurring items, ${data.expenseCategories?.length || 0} expense categories, ${
               data.incomeCategories?.length || 0
             } income categories, and settings.`,
           });
@@ -181,6 +213,19 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
     });
   };
 
+  const handleInstallApp = () => {
+    if (window.salarySaverInstallPrompt) {
+      window.dispatchEvent(new Event(INSTALL_REQUEST_EVENT));
+      return;
+    }
+
+    toast({
+      title: "Install from browser menu",
+      description:
+        "Use your browser menu and choose Install app or Add to Home Screen.",
+    });
+  };
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -190,7 +235,7 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
 
   return (
     <div className="p-3 pb-20 space-y-4">
-      <div className="rounded-2xl border border-primary/10 bg-gradient-to-br from-primary/10 via-background to-amber-100/40 p-4 shadow-sm">
+      <div className="rounded-2xl glass-card p-4 shadow-elevated">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2 text-primary">
@@ -208,76 +253,125 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
       </div>
 
       <Tabs defaultValue="budgets" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-4 rounded-2xl bg-background/80 p-1">
-          <TabsTrigger value="budgets" className="flex items-center space-x-2">
-            <span>📝Budgets</span>
+        <TabsList className="grid h-auto w-full grid-cols-5 gap-1 rounded-2xl bg-background/80 p-1">
+          <TabsTrigger
+            value="budgets"
+            className="flex min-w-0 flex-col gap-1 px-1 py-2 text-[11px] sm:flex-row sm:px-3 sm:text-sm"
+          >
+            <IndianRupee className="h-4 w-4 shrink-0" />
+            <span className="truncate">Budgets</span>
           </TabsTrigger>
-          <TabsTrigger value="accounts" className="flex items-center space-x-2">
-            <span>🪙Accounts</span>
+          <TabsTrigger
+            value="accounts"
+            className="flex min-w-0 flex-col gap-1 px-1 py-2 text-[11px] sm:flex-row sm:px-3 sm:text-sm"
+          >
+            <Wallet className="h-4 w-4 shrink-0" />
+            <span className="truncate">Accounts</span>
           </TabsTrigger>
           <TabsTrigger
             value="categories"
-            className="flex items-center space-x-2"
+            className="flex min-w-0 flex-col gap-1 px-1 py-2 text-[11px] sm:flex-row sm:px-3 sm:text-sm"
           >
-            <span>🧮Categories</span>
+            <Tag className="h-4 w-4 shrink-0" />
+            <span className="truncate">Categories</span>
           </TabsTrigger>
 
-          <TabsTrigger value="general" className="flex items-center space-x-2">
-            <span>⚙️General</span>
+          <TabsTrigger
+            value="recurring"
+            className="flex min-w-0 flex-col gap-1 px-1 py-2 text-[11px] sm:flex-row sm:px-3 sm:text-sm"
+          >
+            <Repeat className="h-4 w-4 shrink-0" />
+            <span className="truncate">Recurring</span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="general"
+            className="flex min-w-0 flex-col gap-1 px-1 py-2 text-[11px] sm:flex-row sm:px-3 sm:text-sm"
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span className="truncate">General</span>
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Card className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2 text-primary">
-                    <Sparkles className="h-4 w-4" />
-                    <span className="text-sm font-semibold">Loan Blaster</span>
+          <Card className="p-6 shadow-card">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Card className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-primary">
+                      <Smartphone className="h-4 w-4" />
+                      <span className="text-sm font-semibold">
+                        Install as App
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Add Salary Saver to your device for quick access and a
+                      full-screen app feel.
+                    </p>
                   </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Close the home faster with smart planning and a simple loan
-                    tracker.
-                  </p>
                 </div>
-                <a
-                  href="https://loanblaster.in"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-full bg-primary/10 p-2 text-primary"
+                <Button
+                  onClick={handleInstallApp}
+                  variant={canInstallApp ? "default" : "outline"}
+                  className="mt-4 w-full"
                 >
-                  <ArrowUpRight className="h-4 w-4" />
-                </a>
-              </div>
-            </Card>
-
-            <Card className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2 text-primary">
-                    <Wallet className="h-4 w-4" />
-                    <span className="text-sm font-semibold">Bill Blaster</span>
+                  <Smartphone className="mr-2 h-4 w-4" />
+                  Install as App
+                </Button>
+              </Card>
+              <Card className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 text-primary">
+                      <Sparkles className="h-4 w-4" />
+                      <span className="text-sm font-semibold">
+                        Loan Blaster
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Close the home faster with smart planning and a simple
+                      loan tracker.
+                    </p>
                   </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Stay ahead of monthly bills with reminders and bill
-                    tracking.
-                  </p>
+                  <a
+                    href="https://loanblaster.in"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full bg-primary/10 p-2 text-primary"
+                  >
+                    <ArrowUpRight className="h-4 w-4" />
+                  </a>
                 </div>
-                <a
-                  href="https://billblaster.netlify.app/"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-full bg-primary/10 p-2 text-primary"
-                >
-                  <ArrowUpRight className="h-4 w-4" />
-                </a>
-              </div>
-            </Card>
-          </div>
+              </Card>
 
+              <Card className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 text-primary">
+                      <Wallet className="h-4 w-4" />
+                      <span className="text-sm font-semibold">
+                        Bill Blaster
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Stay ahead of monthly bills with reminders and bill
+                      tracking.
+                    </p>
+                  </div>
+                  <a
+                    href="https://billblaster.netlify.app/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full bg-primary/10 p-2 text-primary"
+                  >
+                    <ArrowUpRight className="h-4 w-4" />
+                  </a>
+                </div>
+              </Card>
+            </div>
+          </Card>
           {/* Data Management */}
-          <Card className="rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm">
+          <Card className="p-6 shadow-card">
             <div className="flex items-center mb-4">
               <div className="rounded-full bg-primary/10 p-2 text-primary">
                 <Download className="h-4 w-4" />
@@ -392,6 +486,9 @@ const Settings = ({ onDataCleared }: SettingsProps) => {
           <CategoryBudgets
             onBudgetsUpdated={() => setProfile(getUserProfile())}
           />
+        </TabsContent>
+        <TabsContent value="recurring" className="space-y-4">
+          <RecurringManager onChanged={onDataCleared} />
         </TabsContent>
       </Tabs>
     </div>

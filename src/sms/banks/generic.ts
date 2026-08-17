@@ -1,0 +1,25 @@
+import type { SourceRule } from "../types";
+
+export const GENERIC_BANK_RULES: SourceRule[] = [
+  { source: "Canara Bank", pattern: /\b(?:canara|cnrb|canarabank)\b/i },
+  { source: "Punjab National Bank", pattern: /\b(?:pnb|punjab national bank|punjabnb)\b/i },
+  { source: "Bank of Baroda", pattern: /\b(?:bank of baroda|bob|baroda bank|barodampay)\b/i },
+  { source: "Union Bank", pattern: /\b(?:union bank|unionbank|ubin)\b/i },
+  { source: "Indian Bank", pattern: /\b(?:indian bank|indianbk|idib)\b/i },
+  { source: "Bank of India", pattern: /\b(?:bank of india|boi|bkid)\b/i },
+  { source: "Central Bank of India", pattern: /\b(?:central bank of india|central bank|cbin)\b/i },
+  { source: "Indian Overseas Bank", pattern: /\b(?:indian overseas bank|iob|ioba)\b/i },
+  { source: "UCO Bank", pattern: /\b(?:uco bank|ucobank|ucba)\b/i },
+  { source: "Bank of Maharashtra", pattern: /\b(?:bank of maharashtra|mahbank|mahb)\b/i },
+  { source: "RBL Bank", pattern: /\b(?:rbl|rbl bank|ratnakar)\b/i },
+  { source: "Bandhan Bank", pattern: /\b(?:bandhan|bandhan bank|bdbl)\b/i },
+  { source: "South Indian Bank", pattern: /\b(?:south indian bank|sib|sibl)\b/i },
+  { source: "Karnataka Bank", pattern: /\b(?:karnataka bank|ktkbank|karb)\b/i },
+  { source: "Karur Vysya Bank", pattern: /\b(?:karur vysya|kvb|kvbank)\b/i },
+  { source: "City Union Bank", pattern: /\b(?:city union bank|cub|ciub)\b/i },
+  { source: "DCB Bank", pattern: /\b(?:dcb bank|dcbbank)\b/i },
+  { source: "Dhanlaxmi Bank", pattern: /\b(?:dhanlaxmi|dhanlakshmi|dlxb)\b/i },
+  { source: "Tamilnad Mercantile Bank", pattern: /\b(?:tmb|tamilnad mercantile)\b/i },
+  { source: "Equitas Bank", pattern: /\b(?:equitas|equitas bank)\b/i },
+  { source: "Ujjivan Bank", pattern: /\b(?:ujjivan|ujjivan bank)\b/i },
+];

@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/card";
 import {
   getTransactionsByMonth,
   deleteTransaction,
+  saveTransaction,
   updateTransaction,
   getExpenseCategories,
   getIncomeCategories,
@@ -10,16 +11,22 @@ import {
   type Account,
 } from "@/lib/storage";
 import {
+  parseSmsExpenses as parseSmsExpenseMessages,
+  type ParsedSmsExpense,
+} from "@/lib/smsParser";
+import {
   ArrowDownCircle,
   ArrowUpCircle,
   Trash2,
   Eye,
   EyeOff,
   Edit,
+  MessageSquareText,
   Save,
 } from "lucide-react";
 import { useMemo, useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -62,9 +69,17 @@ const Transactions = ({
   onTransactionDeleted,
 }: TransactionsProps) => {
   const [showAmounts, setShowAmounts] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState("__all__");
+  const [accountFilter, setAccountFilter] = useState("__all__");
+  const [smsDialogOpen, setSmsDialogOpen] = useState(false);
+  const [smsText, setSmsText] = useState("");
+  const [detectedExpenses, setDetectedExpenses] = useState<ParsedSmsExpense[]>(
+    [],
+  );
+  const [checkedExpenseIds, setCheckedExpenseIds] = useState<string[]>([]);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState<string | null>(
-    null
+    null,
   );
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] =
@@ -83,12 +98,32 @@ const Transactions = ({
     setAccounts(getAccounts());
   }, []);
 
-  const monthTransactions = useMemo(
+  const monthTransactions = useMemo(() => {
+    return getTransactionsByMonth(selectedMonth).sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+    );
+  }, [transactions, selectedMonth]);
+
+  const filterCategories = useMemo(
     () =>
-      getTransactionsByMonth(selectedMonth).sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-      ),
-    [transactions, selectedMonth]
+      Array.from(
+        new Set(monthTransactions.map((transaction) => transaction.category)),
+      ).sort(),
+    [monthTransactions],
+  );
+
+  const filteredTransactions = useMemo(
+    () =>
+      monthTransactions.filter((transaction) => {
+        const categoryMatches =
+          categoryFilter === "__all__" ||
+          transaction.category === categoryFilter;
+        const accountMatches =
+          accountFilter === "__all__" || transaction.accountId === accountFilter;
+
+        return categoryMatches && accountMatches;
+      }),
+    [monthTransactions, categoryFilter, accountFilter],
   );
 
   const formatCurrency = (amount: number) => {
@@ -118,6 +153,60 @@ const Transactions = ({
       onTransactionDeleted();
       setDeleteDialogOpen(false);
       setTransactionToDelete(null);
+    }
+  };
+
+  const parseSmsExpenses = () => {
+    const detected = parseSmsExpenseMessages({
+      smsText,
+      selectedMonth,
+      transactions,
+      accounts,
+    });
+
+    setDetectedExpenses(detected);
+    setCheckedExpenseIds(detected.map((item) => item.id));
+
+    if (detected.length === 0) {
+      toast.info(
+        "No matching expenses found. Check the selected month and account last 4 digits.",
+      );
+    }
+  };
+
+  const clearSmsText = () => {
+    setSmsText("");
+    setDetectedExpenses([]);
+    setCheckedExpenseIds([]);
+  };
+
+  const handleImportDetectedExpenses = () => {
+    const selectedExpenses = detectedExpenses.filter((expense) =>
+      checkedExpenseIds.includes(expense.id),
+    );
+
+    try {
+      selectedExpenses.forEach((expense) => {
+        saveTransaction({
+          type: "expense",
+          amount: expense.amount,
+          category: expense.category,
+          description: expense.description,
+          date: expense.date,
+          accountId: expense.accountId,
+        });
+      });
+
+      toast.success(`${selectedExpenses.length} expense(s) imported`);
+      setSmsDialogOpen(false);
+      setSmsText("");
+      setDetectedExpenses([]);
+      setCheckedExpenseIds([]);
+      onTransactionDeleted();
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to import expenses",
+      );
     }
   };
 
@@ -162,7 +251,11 @@ const Transactions = ({
         setEditDialogOpen(false);
         setEditingTransaction(null);
       } catch (error) {
-        toast.error("Failed to update transaction");
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to update transaction",
+        );
       }
     }
   };
@@ -170,38 +263,40 @@ const Transactions = ({
   const categories =
     editType === "income" ? getIncomeCategories() : getExpenseCategories();
 
-  const totalIncome = monthTransactions
+  const totalIncome = filteredTransactions
     .filter((t) => t.type === "income")
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const totalExpenses = monthTransactions
+  const totalExpenses = filteredTransactions
     .filter((t) => t.type === "expense")
     .reduce((sum, t) => sum + t.amount, 0);
 
   return (
     <div className="p-4 pb-20 space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">All Transactions</h1>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setShowAmounts(!showAmounts)}
-          className="p-2"
-        >
-          {showAmounts ? (
-            <Eye className="h-4 w-4" />
-          ) : (
-            <EyeOff className="h-4 w-4" />
-          )}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowAmounts(!showAmounts)}
+            className="p-2"
+          >
+            {showAmounts ? (
+              <Eye className="h-4 w-4" />
+            ) : (
+              <EyeOff className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-3">
         <Card className="p-3 text-center gradient-subtle border-0 shadow-card">
           <div className="text-xs text-muted-foreground mb-1">Total</div>
-          <div className="text-lg font-bold">{monthTransactions.length}</div>
+          <div className="text-lg font-bold">{filteredTransactions.length}</div>
         </Card>
         <Card className="p-3 text-center gradient-income text-white border-0 shadow-card">
           <div className="text-xs mb-1">Income</div>
@@ -217,19 +312,57 @@ const Transactions = ({
         </Card>
       </div>
 
+      <Card className="rounded-2xl border-0 bg-card p-3 shadow-card">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label>Category</Label>
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder="All categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Categories</SelectItem>
+                {filterCategories.map((category) => (
+                  <SelectItem key={category} value={category}>
+                    {category}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Account</Label>
+            <Select value={accountFilter} onValueChange={setAccountFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder="All accounts" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All Accounts</SelectItem>
+                {accounts.map((account) => (
+                  <SelectItem key={account.id} value={account.id}>
+                    {account.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </Card>
+
       {/* Transactions List */}
-      {monthTransactions.length === 0 ? (
+      {filteredTransactions.length === 0 ? (
         <Card className="p-8 text-center gradient-subtle border-0 shadow-card">
           <p className="text-muted-foreground text-lg mb-2">
-            No transactions for this month
+            No transactions found
           </p>
           <p className="text-sm text-muted-foreground">
-            Tap the + button to add a transaction
+            Try changing the category or account filter.
           </p>
         </Card>
       ) : (
         <div className="space-y-3">
-          {monthTransactions.map((transaction, index) => (
+          {filteredTransactions.map((transaction) => (
             <Card
               key={transaction.id}
               className="p-4 shadow-card card-hover border-0 gradient-subtle animate-slide-up"
@@ -330,6 +463,126 @@ const Transactions = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={smsDialogOpen} onOpenChange={setSmsDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>SMS Expense Import Beta</DialogTitle>
+            <DialogDescription>
+              Paste bank messages for {selectedMonth}. Matching debit messages
+              with account last 4 digits will appear for review.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Bank messages</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearSmsText}
+                  disabled={!smsText && detectedExpenses.length === 0}
+                  className="h-8 px-2 text-xs"
+                >
+                  Clear
+                </Button>
+              </div>
+              <Textarea
+                value={smsText}
+                onChange={(event) => setSmsText(event.target.value)}
+                placeholder="Paste debit SMS messages here..."
+                className="min-h-[150px]"
+              />
+              <p className="text-xs text-muted-foreground">
+                This browser app cannot read your SMS inbox directly. Paste
+                messages here to keep the beta private and review-based.
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={parseSmsExpenses}
+              disabled={!smsText.trim()}
+              className="w-full"
+            >
+              Detect Expenses
+            </Button>
+
+            {detectedExpenses.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Detected expenses</Label>
+                  <span className="text-xs text-muted-foreground">
+                    {checkedExpenseIds.length} selected
+                  </span>
+                </div>
+                <div className="max-h-[280px] space-y-2 overflow-y-auto pr-1">
+                  {detectedExpenses.map((expense) => (
+                    <div
+                      key={expense.id}
+                      className="rounded-xl border border-border/70 bg-background/70 p-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <Checkbox
+                          checked={checkedExpenseIds.includes(expense.id)}
+                          onCheckedChange={(checked) => {
+                            setCheckedExpenseIds((current) =>
+                              checked
+                                ? [...current, expense.id]
+                                : current.filter((id) => id !== expense.id),
+                            );
+                          }}
+                          className="mt-1"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-semibold">
+                                {expense.description}
+                              </div>
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                {expense.category} - {expense.accountName} -{" "}
+                                {formatDate(expense.date)}
+                              </div>
+                            </div>
+                            <div className="shrink-0 text-sm font-semibold text-destructive">
+                              -{formatCurrency(expense.amount)}
+                            </div>
+                          </div>
+                          <div className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                            {expense.rawMessage}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSmsDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleImportDetectedExpenses}
+              disabled={checkedExpenseIds.length === 0}
+              className="gradient-primary text-white"
+            >
+              Import Checked
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Transaction Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
@@ -464,7 +717,10 @@ const Transactions = ({
               >
                 Cancel
               </Button>
-              <Button type="submit" className="bg-primary">
+              <Button
+                type="submit"
+                className=" w-full gradient-primary text-white"
+              >
                 <Save className="h-4 w-4 mr-2" />
                 Save Changes
               </Button>

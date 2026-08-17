@@ -8,10 +8,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   getExpenseCategories,
   getIncomeCategories,
+  getSavingsGoalTypes,
   addExpenseCategory,
   addIncomeCategory,
+  addSavingsGoalType,
   deleteExpenseCategory,
   deleteIncomeCategory,
+  deleteSavingsGoalType,
 } from "@/lib/storage";
 import { Plus, X, Tag } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
@@ -27,8 +30,12 @@ const CategoryManager = ({ onCategoriesUpdated }: CategoryManagerProps) => {
   const [incomeCategories, setIncomeCategories] = useState(
     getIncomeCategories()
   );
+  const [savingsGoalTypes, setSavingsGoalTypes] = useState(
+    getSavingsGoalTypes()
+  );
   const [newExpenseCategory, setNewExpenseCategory] = useState("");
   const [newIncomeCategory, setNewIncomeCategory] = useState("");
+  const [newSavingsGoalType, setNewSavingsGoalType] = useState("");
 
   const handleAddExpenseCategory = () => {
     if (!newExpenseCategory.trim()) return;
@@ -78,6 +85,30 @@ const CategoryManager = ({ onCategoriesUpdated }: CategoryManagerProps) => {
     });
   };
 
+  const handleAddSavingsGoalType = () => {
+    if (!newSavingsGoalType.trim()) return;
+
+    if (savingsGoalTypes.includes(newSavingsGoalType.trim())) {
+      toast({
+        title: "Goal Type Exists",
+        description: "This savings plan goal type already exists.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    addSavingsGoalType(newSavingsGoalType.trim());
+    const updatedGoalTypes = getSavingsGoalTypes();
+    setSavingsGoalTypes(updatedGoalTypes);
+    setNewSavingsGoalType("");
+    onCategoriesUpdated();
+
+    toast({
+      title: "Goal Type Added",
+      description: "New savings plan goal type has been added successfully.",
+    });
+  };
+
   const handleDeleteExpenseCategory = (category: string) => {
     if (category === "Other") {
       toast({
@@ -120,6 +151,27 @@ const CategoryManager = ({ onCategoriesUpdated }: CategoryManagerProps) => {
     });
   };
 
+  const handleDeleteSavingsGoalType = (type: string) => {
+    if (type === "Other") {
+      toast({
+        title: "Cannot Delete",
+        description: "The 'Other' goal type cannot be deleted.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    deleteSavingsGoalType(type);
+    const updatedGoalTypes = getSavingsGoalTypes();
+    setSavingsGoalTypes(updatedGoalTypes);
+    onCategoriesUpdated();
+
+    toast({
+      title: "Goal Type Deleted",
+      description: "Savings plan goal type has been deleted successfully.",
+    });
+  };
+
   return (
     <Card className="p-6 shadow-card">
       <div className="flex items-center mb-4">
@@ -128,9 +180,10 @@ const CategoryManager = ({ onCategoriesUpdated }: CategoryManagerProps) => {
       </div>
 
       <Tabs defaultValue="expenses" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="expenses">Expenses</TabsTrigger>
           <TabsTrigger value="income">Income</TabsTrigger>
+          <TabsTrigger value="save-plan">Save Plan</TabsTrigger>
         </TabsList>
 
         <TabsContent value="expenses" className="space-y-4">
@@ -221,6 +274,55 @@ const CategoryManager = ({ onCategoriesUpdated }: CategoryManagerProps) => {
                       size="sm"
                       className="h-4 w-4 p-0 hover:bg-destructive hover:text-destructive-foreground"
                       onClick={() => handleDeleteIncomeCategory(category)}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  )}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="save-plan" className="space-y-4">
+          <div className="space-y-3">
+            <Label>Add New Savings Plan Type</Label>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Enter goal type"
+                value={newSavingsGoalType}
+                onChange={(e) => setNewSavingsGoalType(e.target.value)}
+                onKeyDown={(e) =>
+                  e.key === "Enter" && handleAddSavingsGoalType()
+                }
+                className="flex-1"
+              />
+              <Button
+                onClick={handleAddSavingsGoalType}
+                disabled={!newSavingsGoalType.trim()}
+                size="sm"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Current Goal Types</Label>
+            <div className="flex flex-wrap gap-2">
+              {savingsGoalTypes.map((type) => (
+                <Badge
+                  key={type}
+                  variant="secondary"
+                  className="flex items-center gap-1 pr-1"
+                >
+                  {type}
+                  {type !== "Other" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-4 w-4 p-0 hover:bg-destructive hover:text-destructive-foreground"
+                      onClick={() => handleDeleteSavingsGoalType(type)}
                     >
                       <X className="h-3 w-3" />
                     </Button>

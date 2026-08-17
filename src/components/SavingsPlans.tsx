@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -16,6 +15,7 @@ import {
   updateSavingsGoal,
   deleteSavingsGoal,
   calculateSavingsGoalMetrics,
+  getSavingsGoalTypes,
   type SavingsGoal,
 } from "@/lib/storage";
 import {
@@ -24,6 +24,7 @@ import {
   PiggyBank,
   Plus,
   Sparkles,
+  Target,
   Trash2,
   TrendingUp,
 } from "lucide-react";
@@ -37,24 +38,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-const CATEGORY_OPTIONS = [
-  "PPF",
-  "EPF",
-  "SIP",
-  "Mutual Funds",
-  "Kids Education",
-  "Kids Marriage",
-  "Retirement",
-  "Emergency Fund",
-  "Other",
-];
-
 const SavingsPlans = () => {
   const { toast } = useToast();
   const [plans, setPlans] = useState<SavingsGoal[]>([]);
+  const [goalTypes, setGoalTypes] = useState(getSavingsGoalTypes());
   const [form, setForm] = useState({
     name: "",
-    category: "PPF",
+    category: goalTypes[0] ?? "Other",
     targetAmount: "",
     currentAmount: "0",
     startDate: new Date().toISOString().split("T")[0],
@@ -69,9 +59,25 @@ const SavingsPlans = () => {
 
   useEffect(() => {
     setPlans(getSavingsGoals());
+    setGoalTypes(getSavingsGoalTypes());
   }, []);
 
   const refreshPlans = () => setPlans(getSavingsGoals());
+
+  const resetForm = () => {
+    const latestGoalTypes = getSavingsGoalTypes();
+    setGoalTypes(latestGoalTypes);
+    setForm({
+      name: "",
+      category: latestGoalTypes[0] ?? "Other",
+      targetAmount: "",
+      currentAmount: "0",
+      startDate: new Date().toISOString().split("T")[0],
+      targetDate: "",
+      expectedAnnualReturn: "8",
+      notes: "",
+    });
+  };
 
   const preview = useMemo(() => {
     const targetAmount = parseFloat(form.targetAmount) || 0;
@@ -189,16 +195,7 @@ const SavingsPlans = () => {
       });
     }
 
-    setForm({
-      name: "",
-      category: "PPF",
-      targetAmount: "",
-      currentAmount: "0",
-      startDate: new Date().toISOString().split("T")[0],
-      targetDate: "",
-      expectedAnnualReturn: "8",
-      notes: "",
-    });
+    resetForm();
     setEditingPlanId(null);
     setDialogMode("create");
     setIsDialogOpen(false);
@@ -247,7 +244,7 @@ const SavingsPlans = () => {
 
   return (
     <div className="p-3 pb-24 space-y-4 animate-fade-in">
-      <div className="rounded-2xl border border-primary/10 bg-gradient-to-br from-primary/10 via-background to-amber-100/40 p-4 shadow-sm">
+      <div className="rounded-2xl glass-card p-4 shadow-elevated">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2 text-primary">
@@ -275,20 +272,12 @@ const SavingsPlans = () => {
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button
+              className="w-full gradient-primary text-white"
               variant={dialogMode === "edit" ? "secondary" : "primary"}
               onClick={() => {
                 setDialogMode("create");
                 setEditingPlanId(null);
-                setForm({
-                  name: "",
-                  category: "PPF",
-                  targetAmount: "",
-                  currentAmount: "0",
-                  startDate: new Date().toISOString().split("T")[0],
-                  targetDate: "",
-                  expectedAnnualReturn: "8",
-                  notes: "",
-                });
+                resetForm();
               }}
             >
               <Plus className="mr-2 h-4 w-4" /> Create plan
@@ -335,7 +324,7 @@ const SavingsPlans = () => {
                       <SelectValue placeholder="Select goal type" />
                     </SelectTrigger>
                     <SelectContent>
-                      {CATEGORY_OPTIONS.map((category) => (
+                      {goalTypes.map((category) => (
                         <SelectItem key={category} value={category}>
                           {category}
                         </SelectItem>
@@ -461,7 +450,10 @@ const SavingsPlans = () => {
                 </div>
               )}
 
-              <Button type="submit" className="w-full">
+              <Button
+                type="submit"
+                className="w-full gradient-primary text-white"
+              >
                 <Plus className="mr-2 h-4 w-4" />
                 {dialogMode === "edit" ? "Save changes" : "Add savings plan"}
               </Button>
@@ -472,8 +464,8 @@ const SavingsPlans = () => {
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Your plans</h2>
-          <div className="text-sm text-muted-foreground">
+          <h2 className="text-base font-semibold sm:text-lg">Your plans</h2>
+          <div className="text-xs text-muted-foreground sm:text-sm">
             {plans.length} active
           </div>
         </div>
@@ -490,126 +482,147 @@ const SavingsPlans = () => {
             const metrics = calculateSavingsGoalMetrics(plan);
             const currentValue =
               editValues[plan.id] ?? plan.currentAmount.toString();
+            const progress = Math.min(metrics.progressPercentage, 100);
 
             return (
               <Card
                 key={plan.id}
-                className="rounded-[1.5rem] border border-white/15 bg-background/65 backdrop-blur-xl p-3 space-y-2 shadow-lg shadow-slate-900/5"
+                className="group overflow-hidden rounded-2xl border-0 bg-card p-0 shadow-elevated card-hover sm:rounded-[1.35rem]"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold">{plan.name}</h3>
-                      <span className="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">
-                        {plan.category}
+                <div className="relative overflow-hidden bg-[linear-gradient(135deg,hsl(var(--primary))_0%,hsl(var(--primary-light))_58%,hsl(var(--accent))_140%)] p-3 text-primary-foreground sm:p-4">
+                  <div className="absolute -right-8 -top-10 h-24 w-24 rounded-full bg-white/10 sm:h-28 sm:w-28" />
+                  <div className="absolute bottom-0 right-8 h-12 w-12 rounded-full bg-accent/25 blur-xl sm:h-14 sm:w-14" />
+                  <div className="relative flex items-start justify-between gap-2 sm:gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 ring-1 ring-white/20 sm:h-9 sm:w-9 sm:rounded-xl">
+                          <Target className="h-3.5 w-3.5 text-gold-light sm:h-4 sm:w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="truncate text-base font-semibold leading-tight sm:text-lg">
+                            {plan.name}
+                          </h3>
+                          <span className="mt-0.5 inline-flex rounded-full bg-white/14 px-2 py-0.5 text-[10px] font-medium text-primary-foreground/90 ring-1 ring-white/20 sm:mt-1 sm:px-2.5 sm:py-1 sm:text-[11px]">
+                            {plan.category}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-2 line-clamp-1 text-[11px] text-primary-foreground/78 sm:mt-3 sm:line-clamp-2 sm:text-xs">
+                        {plan.notes || "Keep building momentum every month."}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleEditPlan(plan)}
+                        className="h-7 w-7 rounded-full bg-white/12 p-0 text-primary-foreground hover:bg-white/20 hover:text-primary-foreground sm:h-8 sm:w-8"
+                      >
+                        <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleDelete(plan.id)}
+                        className="h-7 w-7 rounded-full bg-white/12 p-0 text-primary-foreground hover:bg-destructive/80 hover:text-destructive-foreground sm:h-8 sm:w-8"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 p-2.5 sm:space-y-3 sm:p-3">
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px] sm:gap-2 sm:text-sm">
+                    <div className="min-w-0 rounded-lg border border-border/50 bg-gradient-to-b from-background to-secondary/70 px-1.5 py-2 text-center shadow-card sm:rounded-xl sm:px-2 sm:py-2.5">
+                      <div className="text-[9px] font-semibold uppercase text-muted-foreground/80 sm:text-[10px]">
+                        Target
+                      </div>
+                      <div className="mt-0.5 truncate font-semibold sm:mt-1">
+                        {formatCurrency(plan.targetAmount)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-success/15 bg-success/8 px-1.5 py-2 text-center shadow-card sm:rounded-xl sm:px-2 sm:py-2.5">
+                      <div className="text-[9px] font-semibold uppercase text-muted-foreground/80 sm:text-[10px]">
+                        Saved
+                      </div>
+                      <div className="mt-0.5 truncate font-semibold text-primary sm:mt-1">
+                        {formatCurrency(plan.currentAmount)}
+                      </div>
+                    </div>
+                    <div className="min-w-0 rounded-lg border border-accent/25 bg-accent/10 px-1.5 py-2 text-center shadow-card sm:rounded-xl sm:px-2 sm:py-2.5">
+                      <div className="text-[9px] font-semibold uppercase text-muted-foreground/80 sm:text-[10px]">
+                        Monthly
+                      </div>
+                      <div className="mt-0.5 truncate font-semibold text-primary sm:mt-1">
+                        {formatCurrency(metrics.requiredMonthlyContribution)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-border/45 bg-background/80 p-2.5 shadow-card sm:space-y-2 sm:rounded-2xl sm:p-3">
+                    <div className="flex items-center justify-between text-xs sm:text-sm">
+                      <span className="font-medium text-muted-foreground">
+                        Progress
+                      </span>
+                      <span className="font-semibold text-primary">
+                        {progress.toFixed(0)}%
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {plan.notes || "Keep building momentum every month."}
-                    </p>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-secondary sm:h-3">
+                      <div
+                        className="h-full rounded-full bg-[linear-gradient(90deg,hsl(var(--accent))_0%,hsl(var(--primary-light))_100%)] shadow-[0_0_16px_hsl(var(--accent)/0.35)] transition-all"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+
+                  <div className="grid gap-1.5 rounded-xl border border-border/45 bg-background/75 p-2.5 text-[11px] text-muted-foreground sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:rounded-2xl sm:p-3 sm:text-xs">
+                    <div className="flex items-center gap-2">
+                      <CalendarDays className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" />
+                      <span className="truncate">
+                        {new Date(plan.startDate).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}{" "}
+                        to{" "}
+                        {new Date(plan.targetDate).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 font-medium text-primary">
+                      <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      <span>{metrics.monthsRemaining} months left</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-primary/10 bg-primary/5 p-2 sm:rounded-2xl sm:p-2.5">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="100"
+                      value={currentValue}
+                      onChange={(event) =>
+                        setEditValues((existing) => ({
+                          ...existing,
+                          [plan.id]: event.target.value,
+                        }))
+                      }
+                      className="h-8 min-w-0 bg-background/95 text-sm sm:h-9 sm:max-w-[140px]"
+                    />
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
-                      onClick={() => handleEditPlan(plan)}
-                      className="h-8 w-8 p-0 text-primary hover:text-primary/80"
+                      className="h-8 border-primary/25 bg-background/90 px-3 text-xs text-primary hover:bg-primary hover:text-primary-foreground sm:h-9"
+                      onClick={() => handleCurrentAmountUpdate(plan.id)}
                     >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleDelete(plan.id)}
-                      className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
+                      Update
                     </Button>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-1.5 text-[11px] sm:text-sm">
-                  <div className="flex min-w-0 flex-col rounded-lg bg-background/70 px-2 py-1.5 text-center">
-                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground/80">
-                      Target
-                    </div>
-                    <div className="mt-0.5 truncate font-semibold">
-                      {formatCurrency(plan.targetAmount)}
-                    </div>
-                  </div>
-                  <div className="flex min-w-0 flex-col rounded-lg bg-background/70 px-2 py-1.5 text-center">
-                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground/80">
-                      Saved
-                    </div>
-                    <div className="mt-0.5 truncate font-semibold">
-                      {formatCurrency(plan.currentAmount)}
-                    </div>
-                  </div>
-                  <div className="flex min-w-0 flex-col rounded-lg bg-background/70 px-2 py-1.5 text-center">
-                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground/80">
-                      Monthly
-                    </div>
-                    <div className="mt-0.5 truncate font-semibold text-primary">
-                      {formatCurrency(metrics.requiredMonthlyContribution)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 rounded-xl bg-background/70 p-2.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Progress</span>
-                    <span className="font-medium">
-                      {metrics.progressPercentage.toFixed(0)}%
-                    </span>
-                  </div>
-                  <Progress value={metrics.progressPercentage} />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-background/70 p-2.5 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-2">
-                    <CalendarDays className="h-4 w-4" />
-                    <span>
-                      {new Date(plan.startDate).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}{" "}
-                      to{" "}
-                      {new Date(plan.targetDate).toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4" />
-                    <span>{metrics.monthsRemaining} months left</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-background/70 p-2.5">
-                  <Input
-                    type="number"
-                    min="0"
-                    step="100"
-                    value={currentValue}
-                    onChange={(event) =>
-                      setEditValues((existing) => ({
-                        ...existing,
-                        [plan.id]: event.target.value,
-                      }))
-                    }
-                    className="h-9 max-w-[140px]"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9"
-                    onClick={() => handleCurrentAmountUpdate(plan.id)}
-                  >
-                    Update saved amount
-                  </Button>
                 </div>
               </Card>
             );

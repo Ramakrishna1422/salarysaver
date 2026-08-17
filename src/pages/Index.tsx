@@ -10,6 +10,7 @@ import SavingsPlans from "@/components/SavingsPlans";
 import {
   getTransactions,
   getAvailableMonths,
+  runRecurringAutoPost,
   type Transaction,
 } from "@/lib/storage";
 
@@ -23,6 +24,7 @@ const Index = () => {
 
   // Load transactions on mount and when data changes
   useEffect(() => {
+    runRecurringAutoPost();
     setTransactions(getTransactions());
     setAvailableMonths(getAvailableMonths());
   }, []);
@@ -46,6 +48,7 @@ const Index = () => {
             selectedMonth={selectedMonth}
             onNavigate={setActiveTab}
             onMonthChange={setSelectedMonth}
+            onTransactionsChanged={refreshTransactions}
           />
         );
       case "add":
@@ -93,6 +96,7 @@ const Index = () => {
             selectedMonth={selectedMonth}
             onNavigate={setActiveTab}
             onMonthChange={setSelectedMonth}
+            onTransactionsChanged={refreshTransactions}
           />
         );
     }

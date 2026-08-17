@@ -49,7 +49,7 @@ const MonthSelector = ({
   const canGoNext = getCurrentMonthIndex() < availableMonths.length - 1;
 
   return (
-    <div className="mb-4 rounded-2xl border border-primary/10 bg-gradient-to-br from-primary/10 via-background to-amber-100/40 p-2.5 shadow-sm">
+    <div className="mb-4 rounded-2xl glass-card p-2.5 shadow-elevated">
       <div className="flex items-center justify-between gap-2">
         <Button
           variant="outline"

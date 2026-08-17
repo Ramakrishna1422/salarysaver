@@ -122,7 +122,9 @@ const AddTransaction = ({
         date,
         accountId,
         savingsGoalId:
-          type === "expense" && savingsGoalId ? savingsGoalId : undefined,
+          type === "expense" && savingsGoalId && savingsGoalId !== "__none__"
+            ? savingsGoalId
+            : undefined,
       });
 
       toast({
@@ -143,7 +145,10 @@ const AddTransaction = ({
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to save transaction. Please try again.",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to save transaction. Please try again.",
         variant: "destructive",
       });
     } finally {

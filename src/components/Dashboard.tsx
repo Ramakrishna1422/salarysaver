@@ -6,11 +6,13 @@ import {
   getUserProfile,
   getAccountBalances,
   type Transaction,
+  type Account,
   getAccounts,
   transferBetweenAccounts,
   getSavingsGoals,
   calculateSavingsGoalMetrics,
   getAvailableMonths,
+  runRecurringAutoPost,
 } from "@/lib/storage";
 import {
   ArrowDownCircle,
@@ -24,9 +26,13 @@ import {
   EyeOff,
   Plus,
   Shuffle,
+  MessageSquareText,
   PiggyBank,
   Sparkles,
   Target,
+  PlayCircle,
+  Repeat,
+  MessageCircle,
 } from "lucide-react";
 import { useMemo, useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -47,12 +53,14 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import SmsExpenseImportDialog from "@/components/SmsExpenseImportDialog";
 
 interface DashboardProps {
   transactions: Transaction[];
   selectedMonth: string;
   onNavigate: (tab: string) => void;
   onMonthChange: (month: string) => void;
+  onTransactionsChanged: () => void;
 }
 
 const Dashboard = ({
@@ -60,6 +68,7 @@ const Dashboard = ({
   selectedMonth,
   onNavigate,
   onMonthChange,
+  onTransactionsChanged,
 }: DashboardProps) => {
   const { toast } = useToast();
   const [showAmounts, setShowAmounts] = useState(true);
@@ -67,10 +76,11 @@ const Dashboard = ({
   const [accountBalances, setAccountBalances] =
     useState<any[]>(getAccountBalances());
   const [fabOpen, setFabOpen] = useState(false);
+  const [smsDialogOpen, setSmsDialogOpen] = useState(false);
 
   // transfer modal
   const [transferOpen, setTransferOpen] = useState(false);
-  const [accounts, setAccounts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [transferFrom, setTransferFrom] = useState("");
   const [transferTo, setTransferTo] = useState("");
   const [transferAmount, setTransferAmount] = useState("");
@@ -91,7 +101,15 @@ const Dashboard = ({
     [transactions, selectedMonth],
   );
   const recentTransactions = useMemo(
-    () => getTransactionsByMonth(selectedMonth).slice(0, 5),
+    () =>
+      getTransactionsByMonth(selectedMonth)
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(b.date).getTime() - new Date(a.date).getTime() ||
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        )
+        .slice(0, 5),
     [transactions, selectedMonth],
   );
 
@@ -188,134 +206,182 @@ const Dashboard = ({
     window.location.reload();
   };
 
+  const handleRunRecurring = () => {
+    const postedCount = runRecurringAutoPost();
+    onTransactionsChanged();
+    toast({
+      title: postedCount > 0 ? "Recurring posted" : "Nothing to post",
+      description:
+        postedCount > 0
+          ? `${postedCount} transaction(s) added.`
+          : "All recurring items are up to date.",
+    });
+  };
+
   return (
     <div className="p-3 pb-20 space-y-4 animate-fade-in">
-      {/* Header */}
-      <div className="rounded-2xl border border-primary/10 bg-gradient-to-br from-primary/10 via-background to-amber-100/40 p-3 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
+      {/* Brand Header */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-primary">
-              <Sparkles className="h-4 w-4" />
-              <span className="text-sm font-semibold">Salary Saver</span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-              Your money overview
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+              Salary <span className="text-gold">Saver</span>
+            </h1>
+            <p className="text-xs text-muted-foreground mt-0.5 tracking-wide uppercase">
+              Personal Finance
             </p>
           </div>
-          <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/70 p-1 shadow-sm">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={goToPreviousMonth}
-              disabled={!canGoPrevious}
-              className="h-7 w-7 rounded-full p-0"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </Button>
-            <div className="flex items-center gap-1.5 px-1">
-              <Calendar className="h-3.5 w-3.5 text-primary" />
-              <Select value={selectedMonth} onValueChange={onMonthChange}>
-                <SelectTrigger className="h-auto min-w-[112px] border-0 bg-transparent p-0 text-xs font-semibold shadow-none focus:ring-0">
-                  <SelectValue
-                    placeholder={formatMonthDisplay(selectedMonth)}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {availableMonths.map((month) => (
-                    <SelectItem key={month} value={month}>
-                      {formatMonthDisplay(month)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowAmounts(!showAmounts)}
+            className="h-9 w-9 p-0 rounded-full hover:bg-primary/10"
+          >
+            {showAmounts ? (
+              <Eye className="h-4 w-4" />
+            ) : (
+              <EyeOff className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+
+        <div className="rounded-2xl glass-card p-3 shadow-sm">
+          <div className="flex items-center justify-between gap-3 flex-nowrap overflow-hidden">
+            <div className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+              <Calendar className="h-4 w-4 text-primary" />
+              <span className="font-medium">Month</span>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={goToNextMonth}
-              disabled={!canGoNext}
-              className="h-7 w-7 rounded-full p-0"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-background/80 border border-border/70 p-1 shadow-sm">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={goToPreviousMonth}
+                disabled={!canGoPrevious}
+                className="h-10 w-10 rounded-full p-0"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <div className="min-w-[140px] max-w-[240px] flex-1">
+                <Select value={selectedMonth} onValueChange={onMonthChange}>
+                  <SelectTrigger className="h-10 w-full rounded-full border-0 bg-transparent px-4 text-sm font-semibold text-foreground shadow-none focus:ring-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableMonths.map((month) => (
+                      <SelectItem key={month} value={month}>
+                        {formatMonthDisplay(month)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={goToNextMonth}
+                disabled={!canGoNext}
+                className="h-10 w-10 rounded-full p-0"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Balance Cards */}
       <div className="grid grid-cols-1 gap-3">
-        {/* Main Balance */}
-        <Card className="gradient-subtle shadow-elevated p-4 text-center card-hover border-0 animate-scale-in">
-          <div className="flex items-center justify-center mb-1">
-            <span className="text-2xl font-bold text-primary mr-2">₹</span>
-            <span className="text-lg font-medium text-muted-foreground">
-              Total Balance
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowAmounts(!showAmounts)}
-              className="p-1 h-8 w-8 ml-2"
-            >
-              {showAmounts ? (
-                <Eye className="h-4 w-4" />
-              ) : (
-                <EyeOff className="h-4 w-4" />
-              )}
-            </Button>
-          </div>
-          <div
-            className={`text-3xl font-bold leading-tight ${
-              totalBalance >= 0 ? "text-success" : "text-destructive"
-            }`}
-          >
-            {showAmounts ? formatCurrency(totalBalance) : "••••••"}
-          </div>
-          <div className="text-sm text-muted-foreground mt-2">
-            This Month:{" "}
-            {showAmounts ? formatCurrency(monthBalance.balance) : "••••••"}
-          </div>
-          {profile.monthlyBudget > 0 && (
-            <div className="text-sm text-muted-foreground mt-1">
-              Monthly Budget:{" "}
-              {showAmounts ? formatCurrency(profile.monthlyBudget) : "••••••"}
-              {showAmounts && (
-                <span
-                  className={`ml-2 ${
-                    monthBalance.expenses > profile.monthlyBudget
-                      ? "text-destructive"
-                      : "text-success"
-                  }`}
-                >
-                  (
-                  {monthBalance.expenses > profile.monthlyBudget
-                    ? "Over"
-                    : "Under"}{" "}
-                  budget)
+        <Card
+          className="hero-surface p-6 border-0 shadow-elevated animate-scale-in text-primary-foreground"
+          style={{ background: "var(--gradient-primary)" }}
+        >
+          <div className="relative flex items-start justify-between">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.18em] text-primary-foreground/70 font-medium">
+                Total Balance
+              </p>
+              <div className="mt-2 flex items-baseline gap-1">
+                <span className="text-gold-light text-2xl font-display font-medium">
+                  ₹
                 </span>
-              )}
+                <span className="text-4xl font-display font-semibold tabular-nums tracking-tight">
+                  {showAmounts
+                    ? new Intl.NumberFormat("en-IN", {
+                        maximumFractionDigits: 2,
+                      }).format(totalBalance)
+                    : "••••••"}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center gap-2 text-xs text-primary-foreground/70">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-gold" />
+                  This Month
+                </span>
+                <span className="tabular-nums text-primary-foreground/90">
+                  {showAmounts
+                    ? formatCurrency(monthBalance.balance)
+                    : "••••••"}
+                </span>
+              </div>
+            </div>
+            <div className="relative rounded-xl p-3 gradient-gold shadow-glow">
+              <TrendingUp className="h-5 w-5 text-primary" />
+            </div>
+          </div>
+
+          {profile.monthlyBudget > 0 && (
+            <div className="relative mt-5 pt-4 border-t border-primary-foreground/15">
+              <div className="flex items-center justify-between text-xs mb-2">
+                <span className="text-primary-foreground/70">
+                  Monthly Budget
+                </span>
+                <span className="tabular-nums font-medium">
+                  {showAmounts ? formatCurrency(monthBalance.expenses) : "••••"}{" "}
+                  /{" "}
+                  {showAmounts ? formatCurrency(profile.monthlyBudget) : "••••"}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-primary-foreground/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${Math.min(100, (monthBalance.expenses / profile.monthlyBudget) * 100)}%`,
+                    background:
+                      monthBalance.expenses > profile.monthlyBudget
+                        ? "hsl(8 72% 60%)"
+                        : "var(--gradient-gold)",
+                  }}
+                />
+              </div>
             </div>
           )}
         </Card>
 
-        {/* Income & Expenses */}
         <div className="grid grid-cols-2 gap-3">
-          <Card className="gradient-income shadow-elevated p-3 text-white card-hover interactive-scale border-0 animate-scale-in">
-            <div className="flex items-center mb-2">
-              <ArrowUpCircle className="h-5 w-5 mr-2" />
-              <span className="text-sm font-medium">Income</span>
+          <Card className="p-4 border-0 shadow-card bg-card card-hover animate-scale-in">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[11px] uppercase tracking-[0.15em] text-muted-foreground font-medium">
+                Income
+              </span>
+              <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center">
+                <ArrowUpCircle className="h-3.5 w-3.5 text-primary" />
+              </div>
             </div>
-            <div className="text-2xl font-bold">
+            <div className="text-xl font-display font-semibold tabular-nums text-primary">
               {showAmounts ? formatCurrency(monthBalance.income) : "••••••"}
             </div>
           </Card>
 
-          <Card className="gradient-expense shadow-elevated p-3 text-white card-hover interactive-scale border-0 animate-scale-in">
-            <div className="flex items-center mb-2">
-              <ArrowDownCircle className="h-5 w-5 mr-2" />
-              <span className="text-sm font-medium">Expenses</span>
+          <Card className="p-4 border-0 shadow-card bg-card card-hover animate-scale-in">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[11px] uppercase tracking-[0.15em] text-muted-foreground font-medium">
+                Expenses
+              </span>
+              <div className="h-7 w-7 rounded-full bg-destructive/10 flex items-center justify-center">
+                <ArrowDownCircle className="h-3.5 w-3.5 text-destructive" />
+              </div>
             </div>
-            <div className="text-2xl font-bold">
+            <div className="text-xl font-display font-semibold tabular-nums text-destructive">
               {showAmounts ? formatCurrency(monthBalance.expenses) : "••••••"}
             </div>
           </Card>
@@ -323,7 +389,7 @@ const Dashboard = ({
       </div>
 
       {savingsSnapshot && (
-        <Card className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/10 via-background to-amber-100/40 p-2.5 shadow-card">
+        <Card className="rounded-2xl glass-card p-2.5 shadow-card">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-primary">
@@ -392,7 +458,7 @@ const Dashboard = ({
       )}
 
       {/* Recent Transactions */}
-      <div className="rounded-2xl border border-border/70 bg-background/80 p-3 shadow-sm">
+      <div className="rounded-2xl glass-card p-3 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold">Recent Transactions</h2>
@@ -400,8 +466,20 @@ const Dashboard = ({
               Your latest activity for this month
             </p>
           </div>
-          <div className="rounded-full bg-primary/10 p-2">
-            <TrendingUp className="h-4 w-4 text-primary" />
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRunRecurring}
+              className="h-9 rounded-full border-primary/20 bg-background/75 px-3 text-xs font-semibold text-primary shadow-sm hover:bg-primary/10"
+            >
+              <PlayCircle className="h-3.5 w-3.5" />
+              Run
+              <span className="hidden sm:inline"> recurring</span>
+            </Button>
+            <div className="rounded-full bg-primary/10 p-2">
+              <Repeat className="h-4 w-4 text-primary" />
+            </div>
           </div>
         </div>
 
@@ -479,6 +557,12 @@ const Dashboard = ({
       <div className="fixed bottom-20 right-5 flex flex-col items-end space-y-3">
         {fabOpen && (
           <>
+            <Button
+              onClick={() => setSmsDialogOpen(true)}
+              className="rounded-full shadow-lg bg-warning text-white flex items-center gap-2"
+            >
+              <MessageCircle className="h-4 w-4" /> SMS (beta)
+            </Button>
             <Button
               onClick={() => onNavigate("add_income")}
               className="rounded-full shadow-lg bg-success text-white flex items-center gap-2"
@@ -588,6 +672,15 @@ const Dashboard = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <SmsExpenseImportDialog
+        open={smsDialogOpen}
+        onOpenChange={setSmsDialogOpen}
+        selectedMonth={selectedMonth}
+        transactions={transactions}
+        accounts={accounts}
+        onImported={onTransactionsChanged}
+      />
     </div>
   );
 };
